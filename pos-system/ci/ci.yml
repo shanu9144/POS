@@ -1,0 +1,77 @@
+name: CI
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: rootpass
+          MYSQL_DATABASE: pos_system_test
+          MYSQL_USER: pos_user
+          MYSQL_PASSWORD: pos_pass
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -ppass || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install backend deps
+        run: |
+          cd pos-system/backend
+          npm ci
+      - name: Build backend
+        run: |
+          cd pos-system/backend
+          npm run build
+      - name: DB migrate
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: pos_system_test
+          DB_USER: pos_user
+          DB_PASSWORD: pos_pass
+        run: |
+          cd pos-system/backend
+          npx sequelize-cli db:migrate
+      - name: Seed test data
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: pos_system_test
+          DB_USER: pos_user
+          DB_PASSWORD: pos_pass
+        run: |
+          cd pos-system/backend
+          npx sequelize-cli db:seed:all
+      - name: Test backend
+        run: |
+          cd pos-system/backend
+          JWT_ACCESS_SECRET=ci JWT_REFRESH_SECRET=ci npm test --silent
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install frontend deps
+        run: |
+          cd pos-system/frontend
+          npm ci
+      - name: Build frontend
+        run: |
+          cd pos-system/frontend
+          npm run build
+
+
